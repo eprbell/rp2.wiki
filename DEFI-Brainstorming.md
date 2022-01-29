@@ -1,11 +1,13 @@
 ## Objective
-The objective of this document is to capture requirements + specs and or workarounds for missing features related to DEFI (see [issue #4](/eprbell/rp2/issues/4) for details).
+The objective of this document is to capture requirements + specs and or workarounds for missing features related to DEFI (see [issue #4](/eprbell/rp2/issues/4) for details).  
+
+There is ongoing debate on how to handle some of the new scenarios opened up by DeFi from a tax perspective. RP2 has expressive primitives that allow users to capture different scenarios in multiple ways, however the following are just proposals, not definitive solutions. Check with your tax professional if these situations apply to you (and feel free to participate to the discussion if you have insight).
 
 ## Cost-only Transactions
 * Use cases:
   * transaction that calls a smart contract function that executes and costs some ETH or BNB
   * invest in a DEFI project where say 10% of invested tokens are "burned"
-* Op. semantics/workaround:
+* Potential operational semantics/workaround:
   * OUT/SELL transaction with either:
     * crypto_out=100%, cypto_fee=0% or
     * crypto_out=0%, crypto_fee=100%.
@@ -14,13 +16,13 @@ The objective of this document is to capture requirements + specs and or workaro
 
 ## Fees Denominated in a Third Currency (Neither Fiat Nor Currency of Transaction)
 * Use case: send 100 CAKE from one BSC wallet to another then the fees are paid in BNB not CAKE
-* Op. semantics/workaround:
+* Potential operational semantics/workaround:
   * capture the fee with a Cost-only transaction denominated in the "other" currency, as discussed above.
 
 ## Bridging
 * Use case:
   * Buy ETH/Matic, bridge it over to Poligon/Matic (which burns gas in ETH)
-* Op. semantics:
+* Potential operational semantics/workaround:
   * if ETH/Matic and Polygon/Matic are considered two different tokens from the tax perspective:
     * SELL ETH/Matic 
     * Cost-only transaction to capture gas expense
@@ -34,7 +36,7 @@ Is there a name for this DEFI operation?
 * Use cases:
   * lock say 100 DRIP forever and then you get 1 DRIP per day back for a max of 365 days
   * buy a "node" that consumes 10 STRONG from your wallet, but after that the node produces 0.1 STRONG per day, forever.
-* Op. semantics:
+* Potential operational semantics/workaround:
   * INTRA transaction to the "locked" account
   * INTRA transactions back, until the original amount is repaid
   * STAKING transactions afterwards

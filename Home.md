@@ -1,1 +1,4 @@
-Welcome to the rp2 wiki!
+Welcome to the RP2 wiki!
+
+Topics:
+* [DeFi Brainstorming](DEFI-Brainstorming)

@@ -1,5 +1,5 @@
 Welcome to the RP2 wiki!
 
 Topics:
-* [Features requested in Issues](Feature-Requests)
+* [Features requested in issues](Feature-Requests)
 * [DeFi brainstorming](DEFI-Brainstorming)

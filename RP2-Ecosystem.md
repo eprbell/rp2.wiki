@@ -9,3 +9,7 @@ RP2 is the first component of what could be a powerful, community-driven suite o
 * more...
 
 If you'd like to start an ecosystem project, please [open an issue](https://github.com/eprbell/rp2/issues) to let the RP2 community know.
+
+### List of Ecosystem Projects
+Here's the current list of projects in the RP2 ecosystem:
+* [DaLI](https://github.com/eprbell/dali-rp2/): data loader and input generator for RP2.

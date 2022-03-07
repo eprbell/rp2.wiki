@@ -1,4 +1,4 @@
-Welcome to the RP2 wiki!
+Welcome to the RP2 Wiki!
 
 Topics:
 * [Features requested in issues](Feature-Requests)

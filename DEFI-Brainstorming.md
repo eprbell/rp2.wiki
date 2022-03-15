@@ -31,8 +31,7 @@ There is ongoing debate on how to handle some of the new scenarios opened up by 
     * INTRA transaction between two Matic accounts (the from and to amount are the same, the fee is captured as a separate cost-only transaction)
     * Cost-only transaction to capture gas expense
 
-## Lock currency + rewards
-Is there a name for this DEFI operation?
+## Liquidity pools: lock currency + rewards
 * Use cases:
   * lock say 100 DRIP forever and then you get 1 DRIP per day back for a max of 365 days
   * buy a "node" that consumes 10 STRONG from your wallet, but after that the node produces 0.1 STRONG per day, forever.

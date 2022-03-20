@@ -7,12 +7,7 @@ There is ongoing debate on how to handle some of the new scenarios opened up by 
 * Use cases:
   * transaction that calls a smart contract function that executes and costs some ETH or BNB
   * invest in a DEFI project where say 10% of invested tokens are "burned"
-* Potential operational semantics/workaround:
-  * OUT/SELL transaction with either:
-    * crypto_out=100%, cypto_fee=0% or
-    * crypto_out=0%, crypto_fee=100%.
-   * Use Notes field to provide context
-* Feature: Add a new COST transaction type or leave it as OUT/SELL?
+* this is captured using an out-transaction with transaction type set to `Fee`, see [relevant FAQ](https://github.com/eprbell/rp2/blob/main/docs/user_faq.md#how-to-handle-fee-only-defi-transactions) for more
 
 ## Fees Denominated in a Third Currency (Neither Fiat Nor Currency of Transaction)
 * Use case: send 100 CAKE from one BSC wallet to another then the fees are paid in BNB not CAKE

@@ -3,6 +3,8 @@ The objective of this document is to capture requirements + specs and or workaro
 
 There is ongoing debate on how to handle some of the new scenarios opened up by DeFi from a tax perspective. RP2 has expressive primitives that allow users to capture different scenarios in multiple ways, however the following are just proposals, not definitive solutions. Check with your tax professional if these situations apply to you (and feel free to participate to the discussion if you have insight).
 
+The [CryptoTrader.Tax DeFi Guide](https://cryptotrader.tax/blog/defi-crypto-tax-guide) offers useful tips on how to deal with DeFi from the tax perspective.
+
 ## Fee-only Transactions
 * Use cases:
   * transaction that calls a smart contract function that executes and costs some ETH or BNB

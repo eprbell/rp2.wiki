@@ -30,4 +30,4 @@ Note that:
 
 ## Detailed Design
 
-WIP, check back later.
+TBD, check back later.

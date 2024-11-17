@@ -29,37 +29,78 @@ Note that:
   * Let user select a method that may be different than the accounting method.
 
 ## Detailed Design
+*This is a WIP: please check back later*
 
 ### Transfer Analysis
 This procedure:
 * Receives 1 set of in, out and intra-transactions (reflecting what the user entered in the ODS file).
 * Outputs 1 or more sets of in, out and intra-transactions (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet.
 
-Algorithm:
-* Iterate over all input transactions chronologically.
-* If the current transaction is an in-transaction:
-  * Create a new output set for the in-transaction's exchange (if not already created).
-  * Place current transaction in the in-transactions of the output set for its exchange.
-* If the current transaction is an out-transaction:
-  * Place the current transaction in the out-transactions of the output set for its exchange (it must have been already created when processing a previous in-transaction).
-* If the current transaction is an intra-transaction:
-  * Place the current transaction in the intra-transactions of the output set for the from_exchange (it must have been already created when processing a previous in-transaction): let's call it the from-output-set.
-  * In the from-output-set, find the from in-transaction: this is the lot that is picked for the transfer among the from-output-set in-transactions (this could be done with FIFO or other methods).
-  * Replace the from in-transaction with a new one in which:
-    * crypto_in -= current transaction's crypto_sent;
-    * other fields remain unchanged.
-  * Create a new output set for the to_exchange (if not already created): let's call it the to-output-set.
-  * Create a new in-transaction in the in-transactions of the to-output-set. This new transaction has:
-    * timestamp = current transaction's timestamp;
-    * exchange = current transaction's to_exchange;
-    * asset = current transaction's asset;
-    * holder = current transaction's to_holder;
-    * transaction_type = in-transaction's transaction type
-    * crypto_in = current transaction's crypto_received;
-    * spot price = from in-transaction's spot price (this is important to preserve cost basis);
-    * crypto_fee = 0 (we leave the full fee in the from in-transaction)
-    * row = 
+Algorithm pseudocode:
+```python
+@dataclass(frozen=True, eq=True)
+class PerWalletTransactions:
+  # The accounting method is to decide which lot to pick when transferring funds.
+  def __init__(configuration: Configuration, asset: str, accounting_method: AbstractAccountingMethod):
+    self.__accounting_method = accounting_method
+    self.__in_transactions: AbstractAcquiredLotCandidates = accounting_method.create_lot_candidates([], {})
+    self.__out_transactions: List[OutTransactions] = []
+    self.__intra_transactions: List[IntraTransactions] = []
 
+# Transfer analysis@dataclass(frozen=True, eq=True)
+class PerWalletTransactions:
+  # The accounting method is to decide which lot to pick when transferring funds.
+  def __init__(configuration: Configuration, asset: str, accounting_method: AbstractAccountingMethod):
+    self.__accounting_method = accounting_method
+    self.__in_transactions: AbstractAcquiredLotCandidates = accounting_method.create_lot_candidates([], {})
+    self.__out_transactions: List[OutTransactions] = []
+    self.__intra_transactions: List[IntraTransactions] = []
 
+# Transfer analysis
+lot_selection_method = FIFO() # Or LIFO, HIFO, etc.
+all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
+all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
+wallet_2_per_wallet_transactions: Dict[str, PerWalletTransactions] = {}
+for transaction in all_transactions:
+  if isinstance(transaction, InTransaction):
+    per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, PerWalletTransactions(configuration, input_data.asset, lot_selection_method))
+    per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
+  elif isinstance(transaction, OutTransaction):
+    per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
+    per_wallet_transactions.out_transactions.append(transaction)
+  elif isinstance(transaction, IntraTransaction):
+    # IntraTransactions are sent to the "from" per_wallet_transactions and add an artificial InTransaction in the "to" per_wallet_transactions
+    from_per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.from_exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
+    from_in_transaction = lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)
+    from_per_wallet_transactions.intra_transactions.append(transaction)
+    to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, PerWalletTransactions(configuration, input_data.asset, lot_selection_method))
+    to_in_transaction = InTransaction(
+      timestamp=transaction.timestamp,
+      exchange=transaction.to_exchange,
+      asset=transaction.asset,
+      holder=transaction.to_holder,
+      transaction_type=from_in_transaction.transaction_type,
+      crypto_in=transaction.crypto_received,
+      spot_price=new_from_in_transaction.spot_price,
+      crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
+      # same thing for fiat fields...
+      row=get_artificial_id_from_row(from_in_transaction.row),
+      unique_id=transaction.unique_id, # this is an artificial InTransaction, so we can use the unique id of the IntraTransaction to avoid risk of clash.
+      notes="Artificial transaction modeling the reception of <amount> <asset> from <from_exchange> to <to_exchange>",
+    )
+    to_per_wallet_transactions.in_transactions.add_acquired_lot(to_in_transaction)
+  else:
+    raise RP2ValueError(f"Internal error: invalid transaction class: {transaction}")
 
+# Convert per-wallet transactions to input_data and call the tax engine.
+for wallet, per_wallet_transactions in wallet_2_per_wallet_transactions:
+  per_wallet_input_data = convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
+```
+# Invoking the tax engine per-wallet
+The next step is to call the tax engine on each per_wallet_input_data.
+
+# Unifying the output of the tax engine
+The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join so that they can be passed to generators.
+
+# Switching application method from one year to the next
 WIP, check back later.

@@ -92,15 +92,15 @@ for transaction in all_transactions:
   else:
     raise RP2ValueError(f"Internal error: invalid transaction class: {transaction}")
 
-# Convert per-wallet transactions to input_data and call the tax engine.
+### Convert per-wallet transactions to input_data and call the tax engine.
 for wallet, per_wallet_transactions in wallet_2_per_wallet_transactions:
   per_wallet_input_data = convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
 ```
-# Invoking the tax engine per-wallet
+### Invoking the tax engine per-wallet
 The next step is to call the tax engine on each per_wallet_input_data.
 
-# Unifying the output of the tax engine
+### Unifying the output of the tax engine
 The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join so that they can be passed to generators.
 
-# Switching application method from one year to the next
+### Switching application method from one year to the next
 WIP, check back later.

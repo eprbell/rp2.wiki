@@ -103,4 +103,21 @@ The next step is to call the tax engine on each per_wallet_input_data.
 The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join so that they can be passed to generators.
 
 ### Switching application method from one year to the next
-WIP, check back later.
+This is similar to what happens when changing accounting method from year to year. The current version of the accounting engine handles accounting method changes year over year as follows:
+* create one LotCandidates object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
+* each `LotCandidates` constructor receives two parameters:
+  * `acquired_lot_list`: full list of all acquired lots as a list, so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of Universal Application, which has only one global queue);
+  * `acquired_lot_2_partial_amount`: the same dictionary instance is passed to all of the `LotCandidates` via this parameter: this way when accounting methods change from one year to the next, acquired lots that have been already used (or partially used) by previous methods are not used again, regardless of what the previous accounting methods were.
+
+Implementing the ability to switch from one application method type to another year over year requires the following changes:
+* the parameters to `LotCandidates` constructor change as follows:
+  * `acquired_lot_list`: if the current year uses universal application, pass the global queue (as discussed above). If it uses per-wallet application pass the per-wallet queue for the wallet that taxes are being generated for;
+  * `acquired_lot_2_partial_amount`: similar to above, pass the same object to all `LotCandidates`, regardless of accounting method and universal or per-wallet application: this way when application methods or accounting methods change from one year to the next, acquired lots that have been already used (or partially used) by previous methods are not used again.
+* Modify `InTransaction` as follows:
+  * add a private `per_wallet_split` list of `InTransaction`s: this list contains artificial `InTransaction`s created by the per-wallet analysis. Each of these `InTransaction`s represents a fraction of the the original `InTransaction` that was transfered to a new wallet;
+  * add a private `original_lot` `InTransaction` backpointer: this is used by the artificial `InTransaction`s created by the per-wallet analysis to refer to the original `InTransaction` that the funds originate from;
+* when setting a partial amount, set it both in the original and in the relevant per-wallet `InTransaction`.
+* add two new sections to config (similar to the `accounting_methods` one):
+  * `application_methods`: year -> universal/per-wallet. This dictionary models changes in the application method over the years. It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
+  * `transfer_methods`: year -> accounting method. This dictionary models changes in the accounting method that is used specifically for transfers in per-wallet accounting: i.e. when funds get transferred from wallet A to wallet B, which `InTransaction` do they come from? It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
+* change country to reflect which applicaiton method is valid when.

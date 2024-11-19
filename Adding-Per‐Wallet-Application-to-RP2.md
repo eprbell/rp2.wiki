@@ -120,4 +120,4 @@ Implementing the ability to switch from one application method type to another y
 * add two new sections to config (similar to the `accounting_methods` one):
   * `application_methods`: year -> universal/per-wallet. This dictionary models changes in the application method over the years. It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
   * `transfer_methods`: year -> accounting method. This dictionary models changes in the accounting method that is used specifically for transfers in per-wallet accounting: i.e. when funds get transferred from wallet A to wallet B, which `InTransaction` do they come from? It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
-* change country to reflect which applicaiton method is valid when.
+* change country to reflect which application method is valid when.

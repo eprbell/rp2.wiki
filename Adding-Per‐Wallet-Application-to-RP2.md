@@ -40,66 +40,78 @@ This procedure:
 
 Algorithm pseudocode:
 ```python
-@dataclass(frozen=True, eq=True)
 class PerWalletTransactions:
-  # The accounting method is to decide which lot to pick when transferring funds.
-  def __init__(configuration: Configuration, asset: str, accounting_method: AbstractAccountingMethod):
-    self.__accounting_method = accounting_method
-    self.__in_transactions: AbstractAcquiredLotCandidates = accounting_method.create_lot_candidates([], {})
+  def __init__(asset: str, lot_selection_method: AbstractAccountingMethod):
+    self.__asset = asset
+    self.__lot_selection_method = lot_selection_method # to decide which lot to pick when transferring funds.
+    self.__in_transactions: AbstractAcquiredLotCandidates = lot_selection_method.create_lot_candidates([], {})
     self.__out_transactions: List[OutTransactions] = []
     self.__intra_transactions: List[IntraTransactions] = []
 
-# Transfer analysis
-lot_selection_method = FIFO() # Or LIFO, HIFO, etc.
-all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
-all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
-wallet_2_per_wallet_transactions: Dict[str, PerWalletTransactions] = {}
-for transaction in all_transactions:
-  if isinstance(transaction, InTransaction):
-    per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, PerWalletTransactions(configuration, input_data.asset, lot_selection_method))
-    per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
-  elif isinstance(transaction, OutTransaction):
-    per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
-    per_wallet_transactions.out_transactions.append(transaction)
-  elif isinstance(transaction, IntraTransaction):
-    # IntraTransactions are sent to the "from" per_wallet_transactions and add an artificial InTransaction in the "to" per_wallet_transactions
-    from_per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.from_exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
-    from_in_transaction = lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)
-    from_per_wallet_transactions.intra_transactions.append(transaction)
-    to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, PerWalletTransactions(configuration, input_data.asset, lot_selection_method))
-    to_in_transaction = InTransaction(
-      timestamp=transaction.timestamp,
-      exchange=transaction.to_exchange,
-      asset=transaction.asset,
-      holder=transaction.to_holder,
-      transaction_type=from_in_transaction.transaction_type,
-      crypto_in=transaction.crypto_received,
-      spot_price=new_from_in_transaction.spot_price,
-      crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
-      # same thing for fiat fields...
-      row=get_artificial_id_from_row(from_in_transaction.row),
-      unique_id=transaction.unique_id, # this is an artificial InTransaction, so we can use the unique id of the IntraTransaction to avoid risk of clash.
-      notes="Artificial transaction modeling the reception of <amount> <asset> from <from_exchange> to <to_exchange>",
-    )
-    to_per_wallet_transactions.in_transactions.add_acquired_lot(to_in_transaction)
-  else:
-    raise RP2ValueError(f"Internal error: invalid transaction class: {transaction}")
+# Utility function to create an artificial InTransaction modeling the "to" side of an IntraTransaction
+def _create_to_in_transaction(fromInTransaction: InTransaction, transferTransaction: IntraTransaction) -> Intransaction:
+  return InTransaction(
+    timestamp=transferTransaction.timestamp,
+    exchange=transferTransaction.to_exchange,
+    asset=transferTransaction.asset,
+    holder=transferTransaction.to_holder,
+    transaction_type=from_in_transaction.transaction_type,
+    crypto_in=transferTransaction.crypto_received,
+    spot_price=new_from_in_transaction.spot_price,
+    crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
+    # same thing for fiat fields...
+    row=get_artificial_id_from_row(from_in_transaction.row),
+    unique_id=transferTransaction.unique_id, # this is an artificial InTransaction, so we can use the unique id of the IntraTransaction to avoid risk of clash.
+    notes="Artificial transaction modeling the reception of <amount> <asset> from <from_exchange> to <to_exchange>",
+)
+ 
+def _compute_per_wallet_input_data(input_data: InputData, lot_selection_method: AbstractAccountingMethod) -> Dict[str, InputData]:
+  # Transfer analysis
+  all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
+  all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
+  wallet_2_per_wallet_transactions: Dict[str, PerWalletTransactions] = {}
+  for transaction in all_transactions:
+    if isinstance(transaction, InTransaction):
+      per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, PerWalletTransactions(input_data.asset, lot_selection_method))
+      per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
+      # per_wallet_transactions.in_transactions.set_to_index()
+    elif isinstance(transaction, OutTransaction):
+      per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
+      per_wallet_transactions.out_transactions.append(transaction)
+    elif isinstance(transaction, IntraTransaction):
+      # IntraTransactions are sent to the from_per_wallet_transactions. Add an artificial InTransaction in the to_per_wallet_transactions.
+      from_per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.from_exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
+      to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, PerWalletTransactions(input_data.asset, lot_selection_method))
+      from_per_wallet_transactions.intra_transactions.append(transaction)
+      amount = transaction.crypto_sent
+      while True:
+        result = lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)
+        if result is None:
+          raise RP2Error(f"Insufficient balance on {transaction.from_exchange} to send funds: {transaction}")
+        if result.amount >= amount:
+          to_in_transaction = _create_to_in_transaction(result.acquired_lot, transaction)
+          to_per_wallet_transactions.in_transactions.add_acquired_lot(to_in_transaction)
+          from_per_wallet_transactions.in_transactions.set_partial_amount(result.acquired_lot, result.amount - amount)
+          break
+        to_in_transaction = _create_to_in_transaction(result.acquired_lot, transaction)
+        to_per_wallet_transactions.in_transactions.add_acquired_lot(to_in_transaction)
+        from_per_wallet_transactions.in_transactions.clear_partial_amount(result.acquired_lot)
+        amount -= result.amount
+    else:
+      raise RP2ValueError(f"Internal error: invalid transaction class: {transaction}")
 
-### Convert per-wallet transactions to input_data and call the tax engine.
-for wallet, per_wallet_transactions in wallet_2_per_wallet_transactions:
-  per_wallet_input_data = convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
+  # Convert per-wallet transactions to input_data and call the tax engine.
+  result: Dict[str, InputData] = {}
+  for wallet, per_wallet_transactions in wallet_2_per_wallet_transactions:
+    per_wallet_input_data = convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
+    result[wallet][per_wallet_input_data]
+  return result
 ```
-### Invoking the tax engine per-wallet
-The next step is to call the tax engine on each per_wallet_input_data.
-
-### Unifying the output of the tax engine
-The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join so that they can be passed to generators.
-
-### Switching application method from one year to the next
-This is similar to what happens when changing accounting method from year to year. The current version of the accounting engine handles accounting method changes year over year as follows:
+### Invoking the tax engine
+After getting per-wallet `InputData` the tax engine can be invoked. The user can select universal application or per-wallet application and they can also change application (and/or accounting method) from one year to the next. Changing application from year to year is similar to what happens when changing accounting method from year to year. The current version of the accounting engine handles accounting method changes year over year as follows:
 * create one LotCandidates object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
 * each `LotCandidates` constructor receives two parameters:
-  * `acquired_lot_list`: full list of all acquired lots as a list, so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of Universal Application, which has only one global queue);
+  * `acquired_lot_list`: full list of all acquired lots as a list, so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of universal application, which has only one global queue);
   * `acquired_lot_2_partial_amount`: the same dictionary instance is passed to all of the `LotCandidates` via this parameter: this way when accounting methods change from one year to the next, acquired lots that have been already used (or partially used) by previous methods are not used again, regardless of what the previous accounting methods were.
 
 Implementing the ability to switch from one application method type to another year over year requires the following changes:
@@ -114,3 +126,7 @@ Implementing the ability to switch from one application method type to another y
   * `application_methods`: year -> universal/per-wallet. This dictionary models changes in the application method over the years. It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
   * `transfer_methods`: year -> accounting method. This dictionary models changes in the accounting method that is used specifically for transfers in per-wallet accounting: i.e. when funds get transferred from wallet A to wallet B, which `InTransaction` do they come from? It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
 * change country to reflect which application method is valid when.
+
+### Unifying the output of the tax engine
+The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join so that they can be passed to generators.
+

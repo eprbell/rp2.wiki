@@ -31,8 +31,6 @@ Note that:
   * Let user select a method that may be different than the accounting method.
 
 ## Detailed Design
-*This is a WIP: please check back later*
-
 ### Transfer Analysis
 This procedure:
 * Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is used by universal application and we'll refer to it as universal `InputData`;

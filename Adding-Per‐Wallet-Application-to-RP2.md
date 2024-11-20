@@ -49,15 +49,6 @@ class PerWalletTransactions:
     self.__out_transactions: List[OutTransactions] = []
     self.__intra_transactions: List[IntraTransactions] = []
 
-# Transfer analysis@dataclass(frozen=True, eq=True)
-class PerWalletTransactions:
-  # The accounting method is to decide which lot to pick when transferring funds.
-  def __init__(configuration: Configuration, asset: str, accounting_method: AbstractAccountingMethod):
-    self.__accounting_method = accounting_method
-    self.__in_transactions: AbstractAcquiredLotCandidates = accounting_method.create_lot_candidates([], {})
-    self.__out_transactions: List[OutTransactions] = []
-    self.__intra_transactions: List[IntraTransactions] = []
-
 # Transfer analysis
 lot_selection_method = FIFO() # Or LIFO, HIFO, etc.
 all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction

@@ -11,19 +11,21 @@ For a definition of per-wallet vs universal application check [this article](htt
 The following features are needed:
 * the tax engine should support both universal and per-wallet application;
 * different countries can support one or both application types. The country plugin should express this;
-* some countries (like the US) change their type of application over time. E.g. the US supported both universal and per-wallet application up to 2024, but only per-wallet application after that. The country plugin should express this as well.
+* some countries (like the US) change their type of application over time. E.g. the US supported both universal and per-wallet application up to 2024, but only per-wallet application after that. The country plugin should express this as well;
+* it should be possible to change the application type / accounting method year over year, in any combination that is supported by the country plugin.
 
 ## High-Level Design
 At a high level the new per-wallet semantics works as follows:
-* after parsing ODS input, perform transfer analysis to understand which wallet each lot ends up at after transfers;
-* run the tax engine wallet by wallet, rather than globally (as we do now);
+* the result of parsing the ODS input (called `InputData`) is used as the data for universal application;
+* perform transfer analysis on `InputData` to understand which wallet each lot ends up at after transfers. This results in as many new instances of InputData as there are wallets;
+* the tax engine can now be run using universal application (via the initial InputData) or per-wallet application (via the new InputData objects that resulted from transfer analysis);
 * normalize/unify the (per-wallet) outputs of the tax engine before feeding them to the report generators.
 
-This approach strives not to change the tax engine and the report generators (which have been thoroughly tested). It just adds an extra layer between input parser and tax engine (for transfer analysis), and then another layer between tax engine and report generators (for result unification).
+This approach strives not to change tax engine and report generators (which have been thoroughly tested). It just adds an extra layer between input parser and tax engine (for transfer analysis), and then another layer between tax engine and report generators (for result unification).
 
 Note that:
-* transfer analysis isn't simply about tracking lots and where they go: transferring can split a lot into fractions. E.g. if I buy 1 BTC on CB and then send 0.5 BTC to a HW, I start out with one lot and, after transferring, I end up with two lots.
-* which method to use for transfers (FIFO, LIFO, etc.)? Some options:
+* transfer analysis isn't simply about tracking lots and where they go: transferring can split a lot into fractions. E.g. if I buy 1 BTC on Coinbase and then send 0.5 BTC to a hardware wallet, I started out with one lot and, after transferring, I ended up with two lots.
+* the method to select the lot to transfers can be one of the accounting methods (FIFO, LIFO, etc.). Some possible options:
   * FIFO;
   * Same as the accounting method;
   * Let user select a method that may be different than the accounting method.

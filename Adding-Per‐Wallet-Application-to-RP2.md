@@ -55,7 +55,7 @@ def _create_to_in_transaction(fromInTransaction: InTransaction, transferTransact
     holder=transferTransaction.to_holder,
     transaction_type=from_in_transaction.transaction_type,
     crypto_in=transferTransaction.crypto_received,
-    spot_price=new_from_in_transaction.spot_price,
+    spot_price=from_in_transaction.spot_price,
     crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
     # same thing for fiat fields...
     row=get_artificial_id_from_row(from_in_transaction.row),

@@ -35,8 +35,8 @@ Note that:
 
 ### Transfer Analysis
 This procedure:
-* Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is also used by universal application;
-* Outputs 1 or more `InputData` objects (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application;
+* Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is used by universal application and we'll refer to it as universal `InputData`;
+* Outputs 1 or more `InputData` objects (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as per-wallet `InputData`;
 
 Algorithm pseudocode:
 ```python
@@ -111,12 +111,12 @@ def _compute_per_wallet_input_data(input_data: InputData, lot_selection_method: 
 After getting per-wallet `InputData` the tax engine can be invoked. The user can select universal application or per-wallet application and they can also change application (and/or accounting method) from one year to the next. Changing application from year to year is similar to what happens when changing accounting method from year to year. The current version of the accounting engine handles accounting method changes year over year as follows:
 * create one LotCandidates object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
 * each `LotCandidates` constructor receives two parameters:
-  * `acquired_lot_list`: full list of all acquired lots as a list, so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of universal application, which has only one global queue);
+  * `acquired_lot_list`: full list of all acquired lots as a list (`in_transactions` from universal `InputData`), so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of universal application, which has only one global queue);
   * `acquired_lot_2_partial_amount`: the same dictionary instance is passed to all of the `LotCandidates` via this parameter: this way when accounting methods change from one year to the next, acquired lots that have been already used (or partially used) by previous methods are not used again, regardless of what the previous accounting methods were.
 
 Implementing the ability to switch from one application method type to another year over year requires the following changes:
 * the parameters to `LotCandidates` constructor change as follows:
-  * `acquired_lot_list`: if the current year uses universal application, pass the global queue (as discussed above). If it uses per-wallet application pass the per-wallet queue for the wallet that taxes are being generated for;
+  * `acquired_lot_list`: if the current year uses universal application, pass `in_transactions` from universal `InputData` (as discussed above). If it uses per-wallet application pass the `in_transactions` from the per-wallet `InputData` of the wallet that taxes are being generated for;
   * `acquired_lot_2_partial_amount`: similar to above, pass the same object to all `LotCandidates`, regardless of accounting method and universal or per-wallet application: this way when application methods or accounting methods change from one year to the next, acquired lots that have been already used (or partially used) by previous methods are not used again.
 * Modify `InTransaction` as follows:
   * add a private `per_wallet_split` list of `InTransaction`s: this list contains artificial `InTransaction`s created by the per-wallet analysis. Each of these `InTransaction`s represents a fraction of the the original `InTransaction` that was transfered to a new wallet;

@@ -35,8 +35,8 @@ Note that:
 
 ### Transfer Analysis
 This procedure:
-* Receives 1 set of in, out and intra-transactions (reflecting what the user entered in the ODS file).
-* Outputs 1 or more sets of in, out and intra-transactions (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet.
+* Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is also used by universal application;
+* Outputs 1 or more `InputData` objects (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application;
 
 Algorithm pseudocode:
 ```python

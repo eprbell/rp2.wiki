@@ -126,5 +126,5 @@ Implementing the ability to switch from one application method type to another y
 * change country to reflect which application method is valid when.
 
 ### Unifying the output of the tax engine
-The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join before they can be passed to generators.
+The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join before they are passed to generators.
 

@@ -11,7 +11,7 @@ For a definition of per-wallet vs universal application check [this article](htt
 The following features are needed:
 * the tax engine should support both universal and per-wallet application;
 * different countries can support one or both application types. The country plugin should express this;
-* some countries (like the US) change their type of application over time. E.g. the US supported both universal and per-wallet application up to 2024, but only per-wallet application after that. The country plugin should express this as well;
+* some countries (like the US) change their supported type of application over time. E.g. the US supported both universal and per-wallet application up to 2024, but only per-wallet application after that. The country plugin should express this as well;
 * it should be possible to change the application type / accounting method year over year, in any combination that is supported by the country plugin.
 
 ## High-Level Design

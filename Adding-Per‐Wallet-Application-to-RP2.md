@@ -3,7 +3,7 @@
 *This is a WIP: please check back later*
 
 ## Introduction
-This design document focuses on how to add per-wallet application semantics to the RP2 tax engine (RP2 currently only supports universal application). 
+This design document focuses on how to add per-wallet application support to the RP2 tax engine, which currently only supports universal application. 
 
 For a definition of per-wallet vs universal application check [this article](https://www.forbes.com/sites/shehanchandrasekera/2020/09/17/what-crypto-taxpayers-need-to-know-about-fifo-lifo-hifo-specific-id/). The issue is discussed in the context of RP2 at [#135](https://github.com/eprbell/rp2/issues/135).
 

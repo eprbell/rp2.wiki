@@ -15,8 +15,8 @@ The following features are needed:
 * it should be possible to change the application type / accounting method year over year, in any combination that is supported by the country plugin.
 
 ## High-Level Design
-At a high level adding per-wallet semantics change the `compute_tax` function as as follows:
-* the function receives as input the result of parsing the ODS input (called `InputData`). This instance of `InputData` will be used as the data for universal application;
+At high level adding per-wallet semantics changes the `compute_tax` function as as follows:
+* the function receives in input an object called `InputData`, which is the result of parsing the ODS file. This instance of `InputData` will be used for universal application;
 * the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. This new set of `InputData` will be used for per-wallet application;
 * the tax engine can now be run using universal application (via the initial InputData) or per-wallet application (via the new InputData objects that resulted from transfer analysis). Note that computing per-wallet taxes means running the tax computation algorithm once per per-wallet `InputData`;
 * at the end of the computation, if universal application was selected for the last year of taxes, return the universal `ComputedData` (similar to what happens in today's version). If per-wallet application was selected for the last year of taxes, normalize/unify the per-wallet `ComputedData` before feeding them to the report generators.
@@ -31,14 +31,15 @@ Note that:
   * Let user select a method that may be different than the accounting method.
 
 ## Detailed Design
-### Transfer Analysis
-This procedure:
+### Transfer Analysis and Per-wallet InputData
+The `_compute_per_wallet_input_data` function:
 * Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is used by universal application and we'll refer to it as universal `InputData`;
 * Outputs 1 or more `InputData` objects (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as per-wallet `InputData`;
 
-Algorithm pseudocode:
+Pseudocode:
 ```python
-class PerWalletTransactions:
+# Private class used to build a per-wallet set of transactions.
+class _PerWalletTransactions:
   def __init__(asset: str, lot_selection_method: AbstractAccountingMethod):
     self.__asset = asset
     self.__lot_selection_method = lot_selection_method # to decide which lot to pick when transferring funds.
@@ -47,19 +48,19 @@ class PerWalletTransactions:
     self.__intra_transactions: List[IntraTransactions] = []
 
 # Utility function to create an artificial InTransaction modeling the "to" side of an IntraTransaction
-def _create_to_in_transaction(fromInTransaction: InTransaction, transferTransaction: IntraTransaction) -> Intransaction:
+def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_transaction: IntraTransaction) -> Intransaction:
   return InTransaction(
-    timestamp=transferTransaction.timestamp,
-    exchange=transferTransaction.to_exchange,
-    asset=transferTransaction.asset,
-    holder=transferTransaction.to_holder,
+    timestamp=transfer_transaction.timestamp,
+    exchange=transfer_transaction.to_exchange,
+    asset=transfer_transaction.asset,
+    holder=transfer_transaction.to_holder,
     transaction_type=from_in_transaction.transaction_type,
-    crypto_in=transferTransaction.crypto_received,
+    crypto_in=transfer_transaction.crypto_received,
     spot_price=from_in_transaction.spot_price,
     crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
     # same thing for fiat fields...
-    row=get_artificial_id_from_row(from_in_transaction.row),
-    unique_id=transferTransaction.unique_id, # this is an artificial InTransaction, so we can use the unique id of the IntraTransaction to avoid risk of clash.
+    row=get_artificial_id_from_row(from_in_transaction.row), # TODO: this doesn't work. There could be more than one of these artificial transactions per from_in_transaction.
+    unique_id=transfer_transaction.unique_id, # TODO: this doesn't work. There could be more than one of these articifial transactions per transferTransaction.
     notes="Artificial transaction modeling the reception of <amount> <asset> from <from_exchange> to <to_exchange>",
 )
  
@@ -67,20 +68,21 @@ def _compute_per_wallet_input_data(input_data: InputData, lot_selection_method: 
   # Transfer analysis
   all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
   all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
-  wallet_2_per_wallet_transactions: Dict[str, PerWalletTransactions] = {}
+  wallet_2_per_wallet_transactions: Dict[str, _PerWalletTransactions] = {}
   for transaction in all_transactions:
     if isinstance(transaction, InTransaction):
-      per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, PerWalletTransactions(input_data.asset, lot_selection_method))
+      per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, _PerWalletTransactions(input_data.asset, lot_selection_method))
       per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
-      # per_wallet_transactions.in_transactions.set_to_index()
+      per_wallet_transactions.in_transactions.set_to_index() # TODO: finish this line.
     elif isinstance(transaction, OutTransaction):
       per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
       per_wallet_transactions.out_transactions.append(transaction)
     elif isinstance(transaction, IntraTransaction):
-      # IntraTransactions are sent to the from_per_wallet_transactions. Add an artificial InTransaction in the to_per_wallet_transactions.
+      # IntraTransactions are added to from_per_wallet_transactions.
       from_per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.from_exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
-      to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, PerWalletTransactions(input_data.asset, lot_selection_method))
       from_per_wallet_transactions.intra_transactions.append(transaction)
+      # Add one or more artificial InTransaction to to_per_wallet_transactions.
+      to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, _PerWalletTransactions(input_data.asset, lot_selection_method))
       amount = transaction.crypto_sent
       while True:
         result = lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)

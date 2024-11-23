@@ -11,15 +11,15 @@ For a definition of per-wallet vs universal application check [this article](htt
 The following features are needed:
 * the tax engine should support both universal and per-wallet application;
 * different countries can support one or both application types. The country plugin should express this;
-* some countries (like the US) change their supported type of application over time. E.g. the US supported both universal and per-wallet application up to 2024, but only per-wallet application after that. The country plugin should express this as well;
-* it should be possible to change the application type / accounting method year over year, in any combination that is supported by the country plugin.
+* some countries (like the US) change their supported type of application at a certain time. E.g. the US supported both universal and per-wallet application up to 2024, but [only per-wallet application after that](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/revenue_procedure_202428_what_you_need_to_know/). The country plugin should express this as well;
+* the user should be allowed to change the application type and/or the accounting method year over year, in any combination that is supported by the country plugin.
 
 ## High-Level Design
 At high level adding per-wallet semantics changes the `compute_tax` function as as follows:
 * the function receives in input an object called `InputData`, which is the result of parsing the ODS file. This instance of `InputData` will be used for universal application;
-* the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. This new set of `InputData` will be used for per-wallet application;
-* the tax engine can now be run using universal application (via the initial InputData) or per-wallet application (via the new InputData objects that resulted from transfer analysis). Note that computing per-wallet taxes means running the tax computation algorithm once per per-wallet `InputData`;
-* at the end of the computation, if universal application was selected for the last year of taxes, return the universal `ComputedData` (similar to what happens in today's version). If per-wallet application was selected for the last year of taxes, normalize/unify the per-wallet `ComputedData` before feeding them to the report generators.
+* the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. The new set of `InputData` objects will be used for per-wallet application;
+* the tax engine can now run using either universal application (via the initial InputData) or per-wallet application (via the new InputData objects that resulted from transfer analysis). Note that computing per-wallet taxes means running the tax computation algorithm once per per-wallet `InputData`;
+* at the end of the computation, if universal application was selected for the last year of taxes, return the universal `ComputedData` (similar to what happens in today's version). If per-wallet application was selected for the last year of taxes, normalize/unify the per-wallet `ComputedData` and return the result.
 
 This approach strives to minimize change to the tax engine and report generators (which have been thoroughly tested): it just adds an extra layer between input parser and tax engine (for transfer analysis), and then another layer between tax engine and report generators (for result unification).
 
@@ -31,10 +31,41 @@ Note that:
   * Let user select a method that may be different than the accounting method.
 
 ## Detailed Design
-### Transfer Analysis and Per-wallet InputData
+### Transfer Analysis and Per-wallet InputData Creation
 The `_compute_per_wallet_input_data` function:
-* Receives an `InputData`, containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is used by universal application and we'll refer to it as universal `InputData`;
-* Outputs 1 or more `InputData` objects (one per wallet). Each of these sets contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as per-wallet `InputData`;
+* Receives an `InputData` containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This `InputData` object is used by universal application and we'll refer to it as universal `InputData`;
+* Outputs 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from that wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as per-wallet `InputData`;
+
+This function creates artificial InTransactions to capture the receive side of intra transactions in per-wallet application, which are added to their respective per-wallet `InputData`.
+
+Note that two new fields need to be added to InTransaction:
+* `__parent` is populated in the artificial InTransactions that are created and set to the InTransaction that represents the receive side of the current IntraTransaction. 
+* `__per_wallet` is a dictionary of wallets and artificial InTransactions that the current InTransaction is split into after per-wallet analysis.
+
+The original InTransactions coming from ODS parsing always has __parent set to None. Artificial InTransactions always have __parent set to not-None.
+
+For example, let's consider this data in the user ODS input file:
+* 1/1: `InTransaction` of 10 BTC on Coinbase
+* 2/1: `IntraTransaction` of 4 BTC from Coinbase to Kraken
+* 3/1: `IntraTransaction` of 2 BTC from Kraken to Trezor
+* 4/1: `IntraTransaction` of 5 BTC from Coinbase to Trezor
+* 5/1: `OutTransaction` of 6 BTC from Trezor
+
+After transfer analysis this results in the following:
+* Coinbase:
+  * `InTransaction(10, Coinbase)`, with `__parent` set to `None` and `__per_wallet` set to: {Kraken: [`InTransaction(4, Kraken)`], Trezor: [`InTransaction(2, Trezor)`, `InTransaction(5, Trezor)`]}
+  * `IntraTransaction(4, Coinbase -> Kraken)`
+  * `IntraTransaction(5, Coinbase -> Trezor)`
+* Kraken:
+  * artificial `InTransaction(4, Kraken)`, with `__parent` set to `InTransaction(10, Coinbase)`, `__per_wallet` set to: "Trezor" -> [`InTransaction(2, Trezor)`]
+  * `IntraTransaction(2, Kraken -> Trezor)`
+* Trezor:
+  * artificial `InTransaction(2, Trezor), with `__parent` set to `InTransaction(4, Kraken)` and `__per_wallet` set to `None`
+  * artificial `InTransaction(5, Trezor), with `__parent` set to `InTransaction(10, Coinbase)` and `__per_wallet` set to: `None`
+  * `OutTransaction(6, Trezor)`
+
+The new fields are used during tax computation as follows:
+* with universal application: when setting a partial amount on a `InTransaction` the accounting engine also sets partial amounts for the `__per_wallet` transactions associated to the same exchange where the current taxable event occurred (using FIFO semantics). Then for each of the `__per_wallet` transactions for which the partial amount was set it also follows the parent link all the way to the original `InTransaction` and sets the partial amount there, too. In the example above (assuming FIFO accounting is used), when processing the `OutTransaction` the accounting engine sets partial amount to 6 for `InTransaction(10, Coinbase)` (which is the first lot in the FIFO queue). Then it sets the partial amount to 2 for `InTransaction(2, Trezor)` and to 4 for `InTransaction(5, Trezor)`. Then it sets the partial amounts following the `__parent` links for each of the `__per_wallet` transactions. For the first one, the parent is `InTransaction(4, Kraken)`, so set partial amount for it to 2, and its parent is the original `InTransaction` in which the partial amount was already set. For the second one, again, the parent is the original `InTransaction`.
 
 Pseudocode:
 ```python

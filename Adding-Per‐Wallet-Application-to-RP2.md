@@ -60,15 +60,21 @@ After transfer analysis this results in the following:
   * artificial `InTransaction(4, Kraken)`, with `__parent` set to `InTransaction(10, Coinbase)`, `__per_wallet` set to: "Trezor" -> [`InTransaction(2, Trezor)`]
   * `IntraTransaction(2, Kraken -> Trezor)`
 * Trezor:
-  * artificial `InTransaction(2, Trezor), with `__parent` set to `InTransaction(4, Kraken)` and `__per_wallet` set to `None`
-  * artificial `InTransaction(5, Trezor), with `__parent` set to `InTransaction(10, Coinbase)` and `__per_wallet` set to: `None`
+  * artificial `InTransaction(2, Trezor)`, with `__parent` set to `InTransaction(4, Kraken)` and `__per_wallet` set to `None`
+  * artificial `InTransaction(5, Trezor)`, with `__parent` set to `InTransaction(10, Coinbase)` and `__per_wallet` set to: `None`
   * `OutTransaction(6, Trezor)`
 
 The new fields are used during tax computation as follows:
-* with universal application: when setting a partial amount on a `InTransaction` the accounting engine also sets partial amounts for the `__per_wallet` transactions associated to the same exchange where the current taxable event occurred (using FIFO semantics). Then for each of the `__per_wallet` transactions for which the partial amount was set it also follows the parent link all the way to the original `InTransaction` and sets the partial amount there, too. In the example above (assuming FIFO accounting is used), when processing the `OutTransaction` the accounting engine sets partial amount to 6 for `InTransaction(10, Coinbase)` (which is the first lot in the FIFO queue). Then it sets the partial amount to 2 for `InTransaction(2, Trezor)` and to 4 for `InTransaction(5, Trezor)`. Then it sets the partial amounts following the `__parent` links for each of the `__per_wallet` transactions. For the first one, the parent is `InTransaction(4, Kraken)`, so set partial amount for it to 2, and its parent is the original `InTransaction` in which the partial amount was already set. For the second one, again, the parent is the original `InTransaction`.
+* with universal application: when setting a partial amount on a `InTransaction` the accounting engine also sets partial amounts for the `__per_wallet` transactions associated to the same exchange where the current taxable event occurred (using FIFO semantics). Then for each of the `__per_wallet` transactions for which the partial amount was set it also follows the parent link all the way to the original `InTransaction` and sets the partial amount in all the intermediate `InTransactions`. In the example above (assuming FIFO accounting is used), when processing the `OutTransaction` the accounting engine sets partial amount to 6 for `InTransaction(10, Coinbase)` (which is the first lot in the FIFO queue). Then it increase the partial amount by 2 for `InTransaction(2, Trezor)` and by 4 for `InTransaction(5, Trezor)`. Then it sets the partial amounts following the `__parent` links for each of the `__per_wallet` transactions. For the first one, the parent is `InTransaction(4, Kraken)`, so increase its partial amount by 2, and its parent is the original `InTransaction` in which the partial amount was already set. For the second one, again, the parent is the original `InTransaction`.
+* with per-wallet application: when setting a partial amount on a `InTransaction`, it also follows the parent link all the way to the original `InTransaction` and sets the partial amount in all the intermediate `InTransactions`. In the example above (assuming FIFO accounting is used), when processing the `OutTransaction` the accounting engine sets partial amount to 2 for `InTransaction(2, Trezor)` and to 4 for `InTransaction(5, Trezor)`. Then it sets the partial amounts following the `__parent` links for each of the `__per_wallet` transactions. For the first one, the parent is `InTransaction(4, Kraken)`, so set partial amount for it to 2, and its parent is the original `InTransaction`, the partial amount of which is increased by 2. For the second one, the parent is the original `InTransaction`, the partial amount of which is increased by 4.
 
 Pseudocode:
 ```python
+class InTransaction(AbstractTransaction):
+  __parent: InTransaction
+  __per_wallet: Dict[str,List[InTransaction]]
+  ...
+
 # Private class used to build a per-wallet set of transactions.
 class _PerWalletTransactions:
   def __init__(asset: str, lot_selection_method: AbstractAccountingMethod):
@@ -80,7 +86,8 @@ class _PerWalletTransactions:
 
 # Utility function to create an artificial InTransaction modeling the "to" side of an IntraTransaction
 def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_transaction: IntraTransaction) -> Intransaction:
-  return InTransaction(
+  artificial_id = get_artificial_id(configuration),
+  result = InTransaction(
     timestamp=transfer_transaction.timestamp,
     exchange=transfer_transaction.to_exchange,
     asset=transfer_transaction.asset,
@@ -88,12 +95,20 @@ def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_trans
     transaction_type=from_in_transaction.transaction_type,
     crypto_in=transfer_transaction.crypto_received,
     spot_price=from_in_transaction.spot_price,
-    crypto_fee= 0 # we leave the full fee in from_in_transaction, unless the full amount was transferred here.
+    crypto_fee= 0,
     # same thing for fiat fields...
-    row=get_artificial_id_from_row(from_in_transaction.row), # TODO: this doesn't work. There could be more than one of these artificial transactions per from_in_transaction.
-    unique_id=transfer_transaction.unique_id, # TODO: this doesn't work. There could be more than one of these articifial transactions per transferTransaction.
+    row=artificial_id
+    unique_id=f"{transfer_transaction.unique_id}_{artificial_id}",
     notes="Artificial transaction modeling the reception of <amount> <asset> from <from_exchange> to <to_exchange>",
-)
+  )
+  result.set_parent(from_in_transaction)
+  current_transaction = from_in_transaction
+  while True:
+    current_transaction = current_transaction.parent
+    if current_transaction== None:
+      break
+    in_transactions = current_transaction.per_wallet.set_default(transaction.to_exchange, [])
+    in_transactions.append(result)
  
 def _compute_per_wallet_input_data(input_data: InputData, lot_selection_method: AbstractAccountingMethod) -> Dict[str, InputData]:
   # Transfer analysis
@@ -104,7 +119,7 @@ def _compute_per_wallet_input_data(input_data: InputData, lot_selection_method: 
     if isinstance(transaction, InTransaction):
       per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, _PerWalletTransactions(input_data.asset, lot_selection_method))
       per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
-      per_wallet_transactions.in_transactions.set_to_index() # TODO: finish this line.
+      per_wallet_transactions.in_transactions.set_to_index(len(per_wallet_transactions.in_transactions.acquired_lot_list)) 
     elif isinstance(transaction, OutTransaction):
       per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
       per_wallet_transactions.out_transactions.append(transaction)

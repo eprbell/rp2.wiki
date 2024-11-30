@@ -25,7 +25,7 @@ This approach strives to minimize change to the tax engine and report generators
 
 Note that:
 * transfer analysis isn't simply about tracking lots and where they go: transferring funds can split a lot into fractions. E.g. if one buys 1 BTC on Coinbase and then sends 0.5 BTC to a hardware wallet, there was one lot before the transfer, and, after transferring, the lots became two (0.5 on Coinbase and 0.5 on the hardware wallet).
-* the logic to select which lot to transfer is very similar to the logic of existing accounting methods (FIFO, LIFO, etc.): existing accounting methods can be reused as-is in the transferred lot selection context and continue to be used as accounting methods in the acquired lot selection context. Which selection algorithm to use in transfers has been [discussed here](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/comment/ltvfqy7/?context=3). Some possible options:
+* the logic to select which lot to transfer is very similar to the logic of existing accounting methods (FIFO, LIFO, etc.): existing accounting methods can be reused as-is in the context of transferred lot selection and continue to be used as accounting methods in the context of acquired lot selection. Which selection algorithm to use in transfers has been [discussed here](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/comment/ltvfqy7/?context=3). Some possible options:
   * always use FIFO;
   * Same as the accounting method;
   * Let user select a method that may be different than the accounting method.
@@ -34,11 +34,11 @@ Note that:
 ### Transfer Analysis and Per-wallet InputData Creation
 The `_transfer_analysis` function:
 * Receives an `InputData` object containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This object is used by universal application and we'll refer to it as universal `InputData`;
-* Outputs a dictionary of 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from the given wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as per-wallet `InputData` set;
+* Outputs a dictionary of 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from the given wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as the per-wallet `InputData` set;
 
 This function creates artificial `InTransaction`s to capture the receive side of intra transactions in per-wallet application. These artificial transactions are added to their respective per-wallet `InputData`.
 
-Note that two new fields need to be added to `InTransaction`:
+Two new fields need to be added to `InTransaction` to support per-wallet application:
 * `__parent` is populated only in the artificial `InTransaction`s and set to the `InTransaction` that represents the receive side of the current `IntraTransaction` being processed. 
 * `__per_wallet` is a dictionary of wallets and artificial `InTransaction`s that the current `InTransaction` is split into after per-wallet analysis.
 
@@ -51,7 +51,7 @@ For example, let's consider this data in the user ODS input file:
 * 4/1: `IntraTransaction` of 5 BTC from Coinbase to Trezor
 * 5/1: `OutTransaction` of 6 BTC from Trezor
 
-After transfer analysis this results in the following:
+Results of transfer analysis are:
 * Coinbase:
   * `InTransaction(10, Coinbase)`, with `__parent` set to `None` and `__per_wallet` set to: {Kraken: [`InTransaction(4, Kraken)`], Trezor: [`InTransaction(2, Trezor)`, `InTransaction(5, Trezor)`]}
   * `IntraTransaction(4, Coinbase -> Kraken)`
@@ -64,27 +64,31 @@ After transfer analysis this results in the following:
   * artificial `InTransaction(5, Trezor)`, with `__parent` set to `InTransaction(10, Coinbase)` and `__per_wallet` set to: `None`
   * `OutTransaction(6, Trezor)`
 
-Note that the artificial `InTransaction`s represent funds that are already modeled by their `__parent` transaction: e.g. in the example above, the Coinbase wallet has `InTransaction(10, Coinbase)` and the Kraken wallet has `InTransaction(4, Kraken)`. The Kraken funds represent a fraction of the Coinbase ones and therefore the two transactions overlap.
+Note that the artificial `InTransaction`s represent a fraction of funds that are already modeled by their `__parent` transaction: e.g. in the example above, the Coinbase wallet has `InTransaction(10, Coinbase)` and the Kraken wallet has `InTransaction(4, Kraken)`. The Kraken funds represent a fraction of the Coinbase ones: the two transactions overlap.
 
-### Universal/Per-wallet Switching
-After getting per-wallet `InputData` the tax engine can be invoked. The user can select universal application or per-wallet application and they can also change application (and/or accounting method) from one year to the next. Changing application from year to year is similar to what happens when changing accounting method from year to year. The current version of the accounting engine handles accounting method changes year over year as follows:
+### Enabling Switching from Universal to Per-wallet and Viceversa
+After getting per-wallet `InputData` the tax engine can be invoked. The user can move back and forth from universal to per-wallet application over they years (similar to what they can already do with accounting methods). The current version of the accounting engine handles accounting method changes year over year as follows:
 * create one `LotCandidates` object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
 * each `LotCandidates` constructor receives two parameters:
   * `acquired_lot_list`: full list of all acquired lots as a list (`in_transactions` from universal `InputData`), so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of universal application, which has only one global queue);
   * `acquired_lot_2_partial_amount`: the same dictionary instance is passed to all of the `LotCandidates` via this parameter: this way when accounting methods change from one year to the next, acquired lots that have been already used (or partially used) are not double-counted, regardless of what the accounting methods were used in previous years.
 
 Implementing the ability to switch from one application type to another year over year requires the following changes:
-* the parameters to `LotCandidates` constructor change as follows:
-  * `acquired_lot_list`: if the current year uses universal application, pass `in_transactions` from universal `InputData` (same as discussed above). If it uses per-wallet application pass the `in_transactions` from the per-wallet `InputData` of the wallet that taxes are being generated for;
+* the parameters passed to `LotCandidates` constructor change as follows:
+  * `acquired_lot_list`: if the current year uses universal application, pass `in_transactions` from universal `InputData` (same as discussed above). If it uses per-wallet application, pass the `in_transactions` from the per-wallet `InputData` for the wallet that taxes are being generated for;
   * `acquired_lot_2_partial_amount`: similar to above, pass the same object to all `LotCandidates`, regardless of accounting method and universal or per-wallet application: this way when application type or accounting methods change from one year to the next, acquired lots that have been already used (or partially used) are not double-counted.
 
-### Tax Computation
-The new `InTransaction` fields are used during tax computation as described below, depending on the application type in any given year. Note that:
-* application type can change year over year (same as accounting method)
-* since the funds in the artificial `InTransaction`s overlap with those in their parents, computing universal application taxes requires updating partial amounts in both the universal and per-wallet models, regardless of which application is being used in the current year: keeping both models updated is important when the application type changes year over year. As an optimization, if the application type doesn't change updating both models isn't necessary, but this design considers the more general case in which it changes.
+This enables both universal and per-wallet application in the tax engine, including the ability to switch between them over the years.
+
+### Tax Computation and Two-Model Syncing
+During the actual tax computation, the new `InTransaction` fields are used to keep universal and per-wallet `InputData` in sync, regardless of which application type is selected in any given year.
+
+Note that:
+* application type can change year over year (same as accounting method);
+* since the funds in the artificial `InTransaction`s overlap with those in their parents, computing universal application taxes requires updating partial amounts in both the universal and per-wallet models, regardless of which application is being used in the current year: keeping both models updated is important when the application type changes year over year. As an optimization, if the application type doesn't change updating both models isn't necessary, but this design considers the more general case in which it does change.
 
 #### Universal Application
-If the current year uses universal application, when setting a partial amount on a `InTransaction` from the universal `InputData` object, the accounting engine must also set partial amounts for the `__per_wallet` artificial transactions associated to the same exchange where the current taxable event occurred (it does this using FIFO semantics).
+If the current year uses universal application, when setting a partial amount on a `InTransaction` from the universal `InputData` object, the accounting engine must also set partial amounts for the `__per_wallet` artificial transactions associated to the same exchange where the current taxable event occurred (`_per_wallet` artificial transactions are selected using FIFO semantics).
 
 Then for each of the `__per_wallet` transactions for which the partial amount was set it also follows the parent link all the way to the original `InTransaction` and sets the partial amount in all the intermediate `InTransactions`.
 
@@ -187,8 +191,7 @@ def _transfer_analysis(input_data: InputData, lot_selection_method: AbstractAcco
   # Convert per-wallet transactions to input_data and call the tax engine.
   result: Dict[str, InputData] = {}
   for wallet, per_wallet_transactions in wallet_2_per_wallet_transactions:
-    per_wallet_input_data = convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
+    per_wallet_input_data = _convert_per_wallet_transactions_to_input_data(wallet, per_wallet_transactions)
     result[wallet][per_wallet_input_data]
   return result
 ```
-

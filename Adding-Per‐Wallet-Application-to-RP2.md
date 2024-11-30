@@ -16,8 +16,8 @@ The following features are needed:
 
 ## High-Level Design
 At high level adding per-wallet semantics changes the `compute_tax` function as as follows:
-* the function receives in input an object of type `InputData`, which is the result of parsing the ODS file. This object (let's call it universal `InputData`) will be used for universal application (similar to what happens in the current version of RP2);
-* the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. The new set of `InputData` objects (let's call it per-wallet `InputData` set) will be used for per-wallet application;
+* the function receives in input an object of type `InputData`, which is the result of parsing the ODS file. This object will be used for universal application (similar to what happens in the current version of RP2). Let's call it universal `InputData`;
+* the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. The new set of `InputData` objects will be used for per-wallet application. Let's call it per-wallet `InputData` set;
 * the tax engine can now run using either universal application (via the universal `InputData`) or per-wallet application (via the per-wallet `InputData` set). Note that computing per-wallet taxes means running the tax computation algorithm once per element of the per-wallet `InputData` set;
 * at the end of the computation, if universal application was selected for the last year of taxes, return the universal `ComputedData` (similar to what happens in the current version of RP2). If per-wallet application was selected for the last year of taxes, there are as many `ComputedData` objects as elements of the per-wallet `InputData` set: normalize/unify the per-wallet `ComputedData` objects and return the result.
 
@@ -25,8 +25,8 @@ This approach strives to minimize change to the tax engine and report generators
 
 Note that:
 * transfer analysis isn't simply about tracking lots and where they go: transferring funds can split a lot into fractions. E.g. if one buys 1 BTC on Coinbase and then sends 0.5 BTC to a hardware wallet, there was one lot before the transfer, and, after transferring, the lots became two (0.5 on Coinbase and 0.5 on the hardware wallet).
-* the method to select which lot to transfer can be one of the existing accounting methods (FIFO, LIFO, etc.): they can be reused as-is in the transferred lot selection context and continue to be used as accounting methods in the acquired lot selection context. Some possible options for transferred lot selection:
-  * always FIFO;
+* the logic to select which lot to transfer is very similar to the logic of existing accounting methods (FIFO, LIFO, etc.): existing accounting methods can be reused as-is in the transferred lot selection context and continue to be used as accounting methods in the acquired lot selection context. Which selection algorithm to use in transfers has been [discussed here](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/comment/ltvfqy7/?context=3). Some possible options:
+  * always use FIFO;
   * Same as the accounting method;
   * Let user select a method that may be different than the accounting method.
 

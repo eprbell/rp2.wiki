@@ -80,8 +80,8 @@ Implementing the ability to switch from one application type to another year ove
 
 This enables both universal and per-wallet application in the tax engine, including the ability to switch between them over the years.
 
-### Tax Computation and Two-Model Syncing
-During the actual tax computation, the new `InTransaction` fields are used to keep universal and per-wallet `InputData` in sync, regardless of which application type is selected in any given year.
+### Tax Computation, Setting Partial Amounts and Two-Model Syncing
+During the actual tax computation, the new `InTransaction` fields are used to keep partial amounts in sync in universal and per-wallet `InputData`, regardless of which application type is selected in any given year.
 
 Note that:
 * application type can change year over year (same as accounting method);

@@ -110,7 +110,7 @@ The config file needs two new sections (each of which is similar to the existing
 ### Changes to Country Plugins
 Add a method returning a structured value describing which application types are valid in which year.
 
-### Pseudocode
+### Transfer Analysis Pseudocode
 ```python
 class InTransaction(AbstractTransaction):
   __parent: InTransaction
@@ -153,7 +153,6 @@ def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_trans
     in_transactions.append(result)
  
 def _transfer_analysis(input_data: InputData, lot_selection_method: AbstractAccountingMethod) -> Dict[str, InputData]:
-  # Transfer analysis
   all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
   all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
   wallet_2_per_wallet_transactions: Dict[str, _PerWalletTransactions] = {}

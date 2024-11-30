@@ -110,7 +110,8 @@ The config file needs two new sections (each of which is similar to the existing
 ### Changes to Country Plugins
 Add a method returning a structured value describing which application types are valid in which year.
 
-### Transfer Analysis Pseudocode
+## Pseudocode
+### Transfer Analysis
 ```python
 class InTransaction(AbstractTransaction):
   __parent: InTransaction
@@ -137,7 +138,7 @@ def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_trans
     transaction_type=from_in_transaction.transaction_type,
     crypto_in=transfer_transaction.crypto_received,
     spot_price=from_in_transaction.spot_price,
-    crypto_fee= 0,
+    crypto_fee=0,
     # same thing for fiat fields...
     row=artificial_id
     unique_id=f"{transfer_transaction.unique_id}_{artificial_id}",

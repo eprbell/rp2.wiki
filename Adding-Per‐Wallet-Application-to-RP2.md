@@ -150,16 +150,17 @@ def _create_to_in_transaction(from_in_transaction: InTransaction, transfer_trans
     current_transaction = current_transaction.parent
     if current_transaction== None:
       break
-    in_transactions = current_transaction.per_wallet.set_default(transaction.to_exchange, [])
+    in_transactions = current_transaction.per_wallet.set_default(transfer_transaction.to_exchange, [])
     in_transactions.append(result)
  
-def _transfer_analysis(input_data: InputData, lot_selection_method: AbstractAccountingMethod) -> Dict[str, InputData]:
+def _transfer_analysis(input_data: InputData, transferred_lot_selection_method: AbstractAccountingMethod) -> Dict[str, InputData]:
+  # Transfer analysis
   all_transactions: List[AbstractTransaction] = input_data.input_transactions + input_data.out_transactions + input_data.intra_transaction
   all_transactions = sorted(all_transactions, key=lambda t: t.timestamp) # sort chronologically
   wallet_2_per_wallet_transactions: Dict[str, _PerWalletTransactions] = {}
   for transaction in all_transactions:
     if isinstance(transaction, InTransaction):
-      per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, _PerWalletTransactions(input_data.asset, lot_selection_method))
+      per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.exchange, _PerWalletTransactions(input_data.asset, transferred_lot_selection_method))
       per_wallet_transactions.in_transactions.add_acquired_lot(transaction)
       per_wallet_transactions.in_transactions.set_to_index(len(per_wallet_transactions.in_transactions.acquired_lot_list)) 
     elif isinstance(transaction, OutTransaction):
@@ -170,10 +171,10 @@ def _transfer_analysis(input_data: InputData, lot_selection_method: AbstractAcco
       from_per_wallet_transactions = wallet_2_per_wallet_transactions[transaction.from_exchange] # The wallet transactions object must have been already created when processing a previous InTransaction.
       from_per_wallet_transactions.intra_transactions.append(transaction)
       # Add one or more artificial InTransaction to to_per_wallet_transactions.
-      to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, _PerWalletTransactions(input_data.asset, lot_selection_method))
+      to_per_wallet_transactions = wallet_2_per_wallet_transactions.set_default(transaction.to_exchange, _PerWalletTransactions(input_data.asset, transferred_lot_selection_method))
       amount = transaction.crypto_sent
       while True:
-        result = lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)
+        result = transferred_lot_selection_method.seek_non_exhausted_acquired_lot(from_per_wallet_transactions.in_transactions, transaction.crypto_sent)
         if result is None:
           raise RP2Error(f"Insufficient balance on {transaction.from_exchange} to send funds: {transaction}")
         if result.amount >= amount:

@@ -1,7 +1,5 @@
 # Adding Per-Wallet Application to RP2
 
-*This is a WIP: please check back later*
-
 ## Introduction
 This design document focuses on how to add per-wallet application support to the RP2 tax engine, which currently only supports universal application.
 

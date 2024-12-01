@@ -1,18 +1,16 @@
-# Adding Per-Wallet Application to RP2
-
-## Introduction
+# Introduction
 This design document focuses on how to add per-wallet application support to the RP2 tax engine, which currently only supports universal application.
 
 For a definition of per-wallet vs universal application check [this article](https://www.forbes.com/sites/shehanchandrasekera/2020/09/17/what-crypto-taxpayers-need-to-know-about-fifo-lifo-hifo-specific-id/). The issue is discussed in the context of RP2 at [#135](https://github.com/eprbell/rp2/issues/135).
 
-## Requirements
+# Requirements
 The following features are needed:
 * the tax engine should support both universal and per-wallet application;
 * different countries can support one or both application types. The country plugin should express this;
 * some countries change the type of application they allow over time. E.g. the US supported both universal and per-wallet application up to 2024, but [only per-wallet application after that](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/revenue_procedure_202428_what_you_need_to_know/). The country plugin should express this as well;
 * the user should be allowed to change the application type and/or the accounting method year over year, in any combination that is supported by the country plugin. Note that RP2 already allows users to change accounting method year over year.
 
-## High-Level Design
+# High-Level Design
 At high level adding per-wallet semantics changes the `compute_tax` function as as follows:
 * the function receives in input an object of type `InputData`, which is the result of parsing the ODS file. This object will be used for universal application (similar to what happens in the current version of RP2). Let's call it universal `InputData`;
 * the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. The new set of `InputData` objects will be used for per-wallet application. Let's call it per-wallet `InputData` set;
@@ -28,8 +26,8 @@ Note that:
   * Same as the accounting method;
   * Let user select a method that may be different than the accounting method.
 
-## Detailed Design
-### Transfer Analysis and Per-wallet InputData Creation
+# Detailed Design
+## Transfer Analysis and Per-wallet InputData Creation
 The `_transfer_analysis` function (see [pseudocode](#transfer-analysis)):
 * Receives an `InputData` object containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This object is used by universal application and we'll refer to it as universal `InputData`;
 * Outputs a dictionary of 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from the given wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as the per-wallet `InputData` set;
@@ -64,7 +62,7 @@ Results of transfer analysis are:
 
 Note that the artificial `InTransaction`s represent a fraction of funds that are already modeled by their `__parent` transaction: e.g. in the example above, the Coinbase wallet has `InTransaction(10, Coinbase)` and the Kraken wallet has `InTransaction(4, Kraken)`. The Kraken funds represent a fraction of the Coinbase ones: the two transactions overlap.
 
-### Enabling Switching from Universal to Per-wallet and Viceversa
+## Enabling Switching from Universal to Per-wallet and Viceversa
 After getting per-wallet `InputData` the tax engine can be invoked. The user can move back and forth from universal to per-wallet application over the years (similar to what they can already do with accounting methods). The current version of the accounting engine handles accounting method changes year over year as follows:
 * create one `LotCandidates` object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
 * each `LotCandidates` constructor receives two parameters:
@@ -78,38 +76,38 @@ Implementing the ability to switch from one application type to another year ove
 
 This enables both universal and per-wallet application in the tax engine, including the ability to switch between them over the years.
 
-### Tax Computation, Setting Partial Amounts and Two-Model Syncing
+## Tax Computation, Setting Partial Amounts and Two-Model Syncing
 During the actual tax computation, the new `InTransaction` fields are used to keep partial amounts in sync between universal and per-wallet `InputData`, regardless of which application type is selected in any given year.
 
 Note that:
 * application type can change year over year (same as accounting method);
 * since the funds in the artificial `InTransaction`s overlap with those in their parents, computing universal application taxes requires updating partial amounts in both the universal and per-wallet models, regardless of which application is being used in the current year: keeping both models updated is important when the application type changes year over year. As an optimization, if the application type doesn't change updating both models isn't necessary, but this design considers the more general case in which it does change.
 
-#### Universal Application
+### Universal Application
 If the current year uses universal application, when setting a partial amount on a `InTransaction` from the universal `InputData` object, the accounting engine must also set partial amounts for the `__per_wallet` artificial transactions associated to the same exchange where the current taxable event occurred (`_per_wallet` artificial transactions are selected using FIFO semantics). See [pseudocode](#updating-partial-amounts-across-the-two-models). 
 
 Then for each of the `__per_wallet` transactions for which the partial amount was set it also follows the parent link all the way to the original `InTransaction` and sets the partial amount in all the intermediate `InTransactions`.
 
 In the example above, when processing the `OutTransaction` the accounting engine sets partial amount to 6 for `InTransaction(10, Coinbase)` (since there is only one `InTransaction` in this example it doesn't matter which accounting method is used). Then it increases the partial amount by 2 for `InTransaction(2, Trezor)` and by 4 for `InTransaction(5, Trezor)`. Then it sets the partial amounts following the `__parent` links for each of the `__per_wallet` transactions it touched. For the first one, the parent is `InTransaction(4, Kraken)`, so increase its partial amount by 2, and its parent is the original `InTransaction` in which the partial amount was already set. For the second one, again, the parent is the original `InTransaction` which was already set.
 
-#### Per-wallet Application
+### Per-wallet Application
 If the current year uses per-wallet application, when setting a partial amount on a `InTransaction` from a per-wallet `InputData` object, the accounting engine also follows the `__parent` link all the way to the original `InTransaction` and sets the partial amounts in all the intermediate `InTransaction`s. See [pseudocode](#updating-partial-amounts-across-the-two-models).
 
 In the example above, when processing the `OutTransaction` (and assuming FIFO is the accounting method) the accounting engine sets partial amount to 2 for `InTransaction(2, Trezor)` and to 4 for `InTransaction(5, Trezor)` in the Trezor per-wallet `InputData`. Then it sets the partial amounts following the `__parent` links for each of the two `__per_wallet` `InTransaction`s. For the first one, the parent is `InTransaction(4, Kraken)`, so increase its partial amount by 2, and its parent is the original `InTransaction`, so increase its partial amount by 2. For the second one, the parent is the original `InTransaction`, so increase its partial amount by 4.
 
-### Unifying the output of the tax engine
+## Unifying the output of the tax engine
 The tax engine outputs a `TransactionSet` and a `GainLossSet` for each wallet. These objects are easy to join before they are passed to generators.
 
-### Changes to Config File
+## Changes to Config File
 The config file needs two new sections (each of which is similar to the existing `accounting_methods` one):
   * `application_methods`: year -> universal/per-wallet. This dictionary models changes in the application method over the years. It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
   * `transfer_methods`: year -> accounting method. This dictionary models changes in the accounting method that is used specifically for transfers in per-wallet accounting: i.e. when funds get transferred from wallet A to wallet B, which `InTransaction` do they come from? It is translated to an AVL tree in the code (similar to how `accounting_methods` is processed).
 
-### Changes to Country Plugins
+## Changes to Country Plugins
 Add a method returning a structured value describing which application types are valid in which year.
 
-## Pseudocode
-### Transfer Analysis
+# Pseudocode
+## Transfer Analysis
 ```python
 class InTransaction(AbstractTransaction):
   __parent: InTransaction
@@ -195,7 +193,7 @@ def _transfer_analysis(input_data: InputData, transferred_lot_selection_method: 
   return result
 ```
 
-### Updating Partial Amounts Across the Two Models
+## Updating Partial Amounts Across the Two Models
 ```python
 def _update_parent_partial_amount(lot_candidates: AbstractAcquiredLotCandidates, in_transaction: InTransaction, amount RP2Decimal) -> None:
   current_parent = in_transaction.parent

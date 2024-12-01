@@ -23,7 +23,7 @@ This approach strives to minimize changes to the tax engine and report generator
 
 Note that:
 * transfer analysis isn't simply about tracking lots and where they go: transferring funds can split a lot into fractions. E.g. if one buys 1 BTC on Coinbase and then sends 0.5 BTC to a hardware wallet, there was one lot before the transfer, and, after transferring, the lots became two (0.5 on Coinbase and 0.5 on the hardware wallet).
-* the logic to select which lot to transfer is very similar to the logic of existing accounting methods (FIFO, LIFO, etc.): existing accounting methods can be reused as-is in the context of transferred lot selection and continue to be used as accounting methods in the context of acquired lot selection. Which selection algorithm to use in transfers has been [discussed here](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/comment/ltvfqy7/?context=3). Some possible options:
+* the logic to select which lot to transfer is very similar to the logic of existing accounting methods (FIFO, LIFO, etc.) to pair taxable events to acquired lots: existing accounting methods can be reused as-is in the context of transferred lot selection and continue to be used as accounting methods in the context of acquired lot selection. Which selection algorithm to use in transfers has been [discussed here](https://www.reddit.com/r/CryptoTax/comments/1gbvfic/comment/ltvfqy7/?context=3). Some possible options:
   * always use FIFO;
   * Same as the accounting method;
   * Let user select a method that may be different than the accounting method.

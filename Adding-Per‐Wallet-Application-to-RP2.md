@@ -196,3 +196,30 @@ def _transfer_analysis(input_data: InputData, transferred_lot_selection_method: 
     result[wallet][per_wallet_input_data]
   return result
 ```
+
+### Updating Partial Amounts Across the Two Models
+```python
+def _update_parent_partial_amount(lot_candidates: AbstractAcquiredLotCandidates, in_transaction: InTransaction, amount RP2Decimal) -> None:
+  current_parent = in_transaction.parent
+  while True:
+    if current_parent is None:
+      break
+    lot_candidates.increment_partial_amount(current_parent, amount)
+
+def _update_partial_amounts_across_applications(lot_candidates: AbstractAcquiredLotCandidates, in_transactions: List[InTransaction], amount: RP2Decimal) -> None:
+  total_amount = amount
+  for in_transaction in in_transactions:
+    transaction_amount = in_transaction.crypto_in
+    if lot_candidates.has_partial_amount(in_transaction):
+      transaction_amount = lot_candidates.get_partial_amount(in_transaction)
+    # This could be sped up by keeping track of the lots that have been already used (so we don't restart everytime from the first lot).
+    if transaction_amount = ZERO: 
+      continue
+    if total_amount <= transaction_amount:
+      lot_candidates.increment_partial_amount(in_transaction, total_amount)
+      _update_parent_partial_amount(lot_candidates, in_transaction, total_amount)
+      break
+    lot_candidates.increment_partial_amount(in_transaction, transaction_amount)
+    _update_parent_partial_amount(lot_candidates, in_transaction, transaction_amount)
+    total_amount -= transaction_amount:    
+```

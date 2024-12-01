@@ -19,7 +19,7 @@ At high level adding per-wallet semantics changes the `compute_tax` function as 
 * the tax engine can now run using either universal application (via the universal `InputData`) or per-wallet application (via the per-wallet `InputData` set). Note that computing per-wallet taxes means running the tax computation algorithm once per element of the per-wallet `InputData` set;
 * at the end of the computation, if universal application was selected for the last year of taxes, return the universal `ComputedData` (similar to what happens in the current version of RP2). If per-wallet application was selected for the last year of taxes, there are as many `ComputedData` objects as elements of the per-wallet `InputData` set: normalize/unify the per-wallet `ComputedData` objects and return the result.
 
-This approach strives to minimize change to the tax engine and report generators (which have been thoroughly tested): it just adds an extra layer between input parser and tax engine (transfer analysis), and then another layer between tax engine and report generators (for result unification).
+This approach strives to minimize changes to the tax engine and report generators (which have been thoroughly tested): it just adds an extra layer between input parser and tax engine (transfer analysis), and then another layer between tax engine and report generators (for result unification).
 
 Note that:
 * transfer analysis isn't simply about tracking lots and where they go: transferring funds can split a lot into fractions. E.g. if one buys 1 BTC on Coinbase and then sends 0.5 BTC to a hardware wallet, there was one lot before the transfer, and, after transferring, the lots became two (0.5 on Coinbase and 0.5 on the hardware wallet).

@@ -65,7 +65,7 @@ Results of transfer analysis are:
 Note that the artificial `InTransaction`s represent a fraction of funds that are already modeled by their `__parent` transaction: e.g. in the example above, the Coinbase wallet has `InTransaction(10, Coinbase)` and the Kraken wallet has `InTransaction(4, Kraken)`. The Kraken funds represent a fraction of the Coinbase ones: the two transactions overlap.
 
 ### Enabling Switching from Universal to Per-wallet and Viceversa
-After getting per-wallet `InputData` the tax engine can be invoked. The user can move back and forth from universal to per-wallet application over they years (similar to what they can already do with accounting methods). The current version of the accounting engine handles accounting method changes year over year as follows:
+After getting per-wallet `InputData` the tax engine can be invoked. The user can move back and forth from universal to per-wallet application over the years (similar to what they can already do with accounting methods). The current version of the accounting engine handles accounting method changes year over year as follows:
 * create one `LotCandidates` object per year and add it to the `AccountingEngine.__years_2_lot_candidates` AVL tree;
 * each `LotCandidates` constructor receives two parameters:
   * `acquired_lot_list`: full list of all acquired lots as a list (`in_transactions` from universal `InputData`), so each `LotCandidates` object can see all acquired lots, regardless of which exchange they sit on (this is in line with the definition of universal application, which has only one global queue);

@@ -30,7 +30,7 @@ Note that:
 
 ## Detailed Design
 ### Transfer Analysis and Per-wallet InputData Creation
-The `_transfer_analysis` function:
+The `_transfer_analysis` function (see [pseudocode](#transfer-analysis)):
 * Receives an `InputData` object containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This object is used by universal application and we'll refer to it as universal `InputData`;
 * Outputs a dictionary of 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from the given wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as the per-wallet `InputData` set;
 

@@ -11,7 +11,7 @@ The following features are needed:
 * the user should be allowed to change the application type and/or the accounting method year over year, in any combination that is supported by the country plugin. Note that RP2 already allows users to change accounting method year over year.
 
 # High-Level Design
-At high level adding per-wallet semantics changes the `compute_tax` function as as follows:
+At high level adding per-wallet semantics changes the `compute_tax` function as follows:
 * the function receives in input an object of type `InputData`, which is the result of parsing the ODS file. This object will be used for universal application (similar to what happens in the current version of RP2). Let's call it universal `InputData`;
 * the universal `InputData` is processed with a transfer analysis algorithm, to understand which wallet each lot ends up at after transfers. This results in as many new instances of `InputData` as there are wallets. The new set of `InputData` objects will be used for per-wallet application. Let's call it per-wallet `InputData` set;
 * the tax engine can now run using either universal application (via the universal `InputData`) or per-wallet application (via the per-wallet `InputData` set). Note that computing per-wallet taxes means running the tax computation algorithm once per element of the per-wallet `InputData` set;

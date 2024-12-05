@@ -32,11 +32,11 @@ The `_transfer_analysis` function (see [pseudocode](#transfer-analysis)):
 * Receives an `InputData` object containing in, out and intra-transactions, and reflecting what the user entered in the ODS file. This object is used by universal application and we'll refer to it as universal `InputData`;
 * Outputs a dictionary of 1 or more `InputData` objects (one per wallet). Each of these objects contains the in, out and intra transactions that originate from the given wallet. These `InputData` objects are used by per-wallet application and we'll refer to them as the per-wallet `InputData` set;
 
-This function creates artificial `InTransaction`s to capture the receive side of intra transactions in per-wallet application. These artificial transactions are added to their respective per-wallet `InputData`.
+This function creates artificial `InTransaction`s to capture the receive side of intra transactions in per-wallet application. These artificial transactions are added to their respective per-wallet `InputData` (they are not used in universal application).
 
 Two new fields need to be added to `InTransaction` to support per-wallet application:
-* `__parent` is populated only in the artificial `InTransaction`s and set to the `InTransaction` that represents the receive side of the current `IntraTransaction` being processed. 
-* `__per_wallet` is a dictionary of wallets and artificial `InTransaction`s that the current `InTransaction` is split into after per-wallet analysis.
+* `__parent` is populated only in the artificial `InTransaction`s and set to the `InTransaction` that represents the origin of the funds (i.e. the send side of the current `IntraTransaction` being processed). 
+* `__per_wallet` is a dictionary of wallets and artificial `InTransaction`s representing how and when the funds in the transaction have been sent a given wallet (after per-wallet analysis).
 
 The original `InTransaction`s coming from ODS parsing always has `__parent` set to None. Artificial `InTransaction`s always have `__parent` set to not-None.
 
